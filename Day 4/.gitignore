@@ -1,2 +1,4 @@
-part1.exe
-part2.exe
+part*.exe
+part*.dSYM/*
+part1
+part2

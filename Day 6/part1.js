@@ -41,16 +41,15 @@ connections.set(corner2, connections.get(corner2).filter(c => c != corner1));
 // Keep placing connections until we run out
 while (connections.size > 0) {
     const corners = getCorners();
-    console.log(corners);
     placeSquare(...corners);
 }
 
 // Find the center coordinates
-const xCenter = (Math.max(...coordinates.values().map(c => c.x)) - Math.min(...coordinates.values().map(c => c.x))) / 2;
-const yCenter = (Math.max(...coordinates.values().map(c => c.y)) - Math.min(...coordinates.values().map(c => c.y))) / 2;
+const xCenter = (Math.max(...coordinates.values().map(c => c.x)) + Math.min(...coordinates.values().map(c => c.x))) / 2;
+const yCenter = (Math.max(...coordinates.values().map(c => c.y)) + Math.min(...coordinates.values().map(c => c.y))) / 2;
 
 // Get the id of the light at the center
-for (let key of coordinates.keys()) {
+for (let key of originalConnections.keys()) {
     const coordinate = coordinates.get(key);
     if (coordinate.x == xCenter && coordinate.y == yCenter) {
         console.log(key);
@@ -79,8 +78,6 @@ function getCorners() {
                             for (let corner4 of corner2Connections) {
                                 if (corner3Connections.includes(corner4)) {
                                     // We can place corners 3 and 4
-                                    // TODO why do I get corner 2 and 3 as duplicates?
-                                    // Since corner 2 is listed in the coordinates it shouldn't be a connection for corner1
                                     return [corner1, corner2, corner3, corner4];
                                 }
                             }
@@ -122,11 +119,26 @@ function placeSquare(corner1, corner2, corner3, corner4) {
     if (coordinates.has(corner4)) {
         // Place corner 3 and remove connections to 1 and 4
         const corner4Coordinates = coordinates.get(corner4);
-        coordinates.set(corner3, { x: corner2Coordinates.x === corner1Coordinates.x ? corner4Coordinates.x : corner1Coordinates.x, y: corner2Coordinates.y === corner1Coordinates.y ? corner4Coordinates.y : corner1Coordinates.y });
+        const corner3Coordinates = {
+            x: corner2Coordinates.x === corner1Coordinates.x ? corner4Coordinates.x : corner1Coordinates.x,
+            y: corner2Coordinates.y === corner1Coordinates.y ? corner4Coordinates.y : corner1Coordinates.y
+        };
+        coordinates.set(corner3, corner3Coordinates);
 
         connections.set(corner1, corner1Connections.filter(x => x !== corner3));
         connections.set(corner3, corner3Connections.filter(x => x !== corner1 && x !== corner4));
         connections.set(corner4, connections.get(corner4).filter(x => x !== corner3));
+
+        // If any of corner 3's other connections are already coordinates, remove those connections
+        for (let corner3Connection of connections.get(corner3)) {
+            if (coordinates.has(corner3Connection)) {
+                connections.set(corner3, connections.get(corner3).filter(c => c !== corner3Connection))
+                connections.set(corner3Connection, connections.get(corner3Connection).filter(c => c !== corner3))
+                if (connections.get(corner3Connection).length === 0) {
+                    connections.delete(corner3Connection);
+                }
+            }
+        }
 
         if (connections.get(corner1).length === 0) {
             connections.delete(corner1);
@@ -139,11 +151,11 @@ function placeSquare(corner1, corner2, corner3, corner4) {
         }
     }
     else {
-        // Assign coordinates
+        // Place corners 3 and 4
         const matchX = corner1Coordinates.x === corner2Coordinates.x;
 
         if (matchX) {
-            if (coordinates.has(c => c.x === corner1Coordinates.x + 1 && c.y === corner1Coordinates.y)) {
+            if (coordinates.values().some(c => c.x === corner1Coordinates.x + 1 && c.y === corner1Coordinates.y)) {
                 coordinates.set(corner3, { x: corner1Coordinates.x - 1, y: corner1Coordinates.y });
                 coordinates.set(corner4, { x: corner2Coordinates.x - 1, y: corner2Coordinates.y });
             }
@@ -153,7 +165,7 @@ function placeSquare(corner1, corner2, corner3, corner4) {
             }
         }
         else {
-            if (coordinates.has(c => c.x === corner1Coordinates.x && c.y === corner1Coordinates.y + 1)) {
+            if (coordinates.values().some(c => c.x === corner1Coordinates.x && c.y === corner1Coordinates.y + 1)) {
                 coordinates.set(corner3, { x: corner1Coordinates.x, y: corner1Coordinates.y - 1 });
                 coordinates.set(corner4, { x: corner2Coordinates.x, y: corner2Coordinates.y - 1 });
             }
@@ -167,6 +179,28 @@ function placeSquare(corner1, corner2, corner3, corner4) {
         connections.set(corner2, corner2Connections.filter(x => x !== corner1 && x !== corner4));
         connections.set(corner3, corner3Connections.filter(x => x !== corner1 && x !== corner4));
         connections.set(corner4, connections.get(corner4).filter(x => x !== corner2 && x !== corner3));
+
+        // If any of corner 3's other connections are already coordinates, remove those connections
+        for (let corner3Connection of connections.get(corner3)) {
+            if (coordinates.has(corner3Connection)) {
+                connections.set(corner3, connections.get(corner3).filter(c => c !== corner3Connection))
+                connections.set(corner3Connection, connections.get(corner3Connection).filter(c => c !== corner3))
+                if (connections.get(corner3Connection).length === 0) {
+                    connections.delete(corner3Connection);
+                }
+            }
+        }
+
+        // If any of corner 4's other connections are already coordinates, remove those connections
+        for (let corner4Connection of connections.get(corner4)) {
+            if (coordinates.has(corner4Connection)) {
+                connections.set(corner4, connections.get(corner4).filter(c => c !== corner4Connection))
+                connections.set(corner4Connection, connections.get(corner4Connection).filter(c => c !== corner4))
+                if (connections.get(corner4Connection).length === 0) {
+                    connections.delete(corner4Connection);
+                }
+            }
+        }
 
         if (connections.get(corner1).length === 0) {
             connections.delete(corner1);

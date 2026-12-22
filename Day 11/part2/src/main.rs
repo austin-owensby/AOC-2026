@@ -1,10 +1,5 @@
-use std::fs;
+use std::{fs, time::SystemTime};
 use regex::Regex;
-
-// TODO This takes a few minutes to run and needs improvements
-// I noticed that every increase in the number of ranges is always doubling what we have
-// Maybe there's a more efficient way to do the calculations in these cases
-// Maybe instead of looping over each range and doing math, we order the range and iterate until our range crosses the condition?
 
 fn main() {
     let re = Regex::new(r"acc = (?<Argument1>acc|-?\d+) (?<Operator>[+-]) (?<Argument2>acc|-?\d+)(?: if acc (?<ConditionalOperator><|>) (?<ConditionalArgument>-?\d+))?").unwrap();
@@ -131,30 +126,26 @@ fn main() {
             }
         }
 
-        // Merge ranges together and set them for the next loop
-        location_ids_ranges = Vec::new();
-        
-        for new_location_id_range in new_location_ids_ranges {
-            let mut inserted = false;
-            for i in 0..location_ids_ranges.len() {
-                let location_id_range = location_ids_ranges[i];
-
-                // Check if our new range overlaps with any existing ranges and update
-
-                if new_location_id_range.0 < location_id_range.0 && location_id_range.0 <= new_location_id_range.1 + 1 {
-                    location_ids_ranges[i].0 = new_location_id_range.0;
-                    inserted = true;
+        if conditional_operator.is_some() {
+            // Merge ranges together and set them for the next loop
+            new_location_ids_ranges.sort();
+            location_ids_ranges = Vec::new();
+            location_ids_ranges.push(new_location_ids_ranges[0]);
+            
+            for new_location_id_range in new_location_ids_ranges {
+                let last_index = location_ids_ranges.len() - 1;
+                // If we overlapped with the previous region, update it
+                if location_ids_ranges[last_index].1 >= new_location_id_range.0 - 1{
+                    location_ids_ranges[last_index] = (location_ids_ranges[last_index].0, new_location_id_range.1);
                 }
-
-                if location_id_range.1 < new_location_id_range.1 && new_location_id_range.0 <= location_id_range.1 + 1 {
-                    location_ids_ranges[i].1 = new_location_id_range.1;
-                    inserted = true;
+                else {
+                    location_ids_ranges.push(new_location_id_range);
                 }
             }
-
-            if !inserted {
-                location_ids_ranges.push((new_location_id_range.0, new_location_id_range.1));
-            }
+        }
+        else {
+            // If we didn't have a condition then we don't need to sort
+            location_ids_ranges = new_location_ids_ranges
         }
     }
 

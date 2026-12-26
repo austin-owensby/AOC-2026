@@ -1,13 +1,17 @@
-instructions <- readLines("input.txt")
+raw_instructions <- readLines("input.txt")
 
-locations <- data.frame(
+locations <- new.env(parent = emptyenv())
+instructions <- data.frame(
+  Type = character(),
   Key = character(),
   X = integer(),
-  Y = integer()
+  Y = integer(),
+  Reference = character(),
+  Reference2 = character()
 )
 
-# Populate all known points
-for (instruction in instructions) {
+# Parse instructions
+for (instruction in raw_instructions) {
   pattern <- "(\\w+) is at (\\d+),(\\d+)"
   parsed_data <- strcapture(pattern, instruction, data.frame(
     Key = character(),
@@ -15,12 +19,59 @@ for (instruction in instructions) {
     Y = integer()
   ))
   if (!is.na(parsed_data$Key)) {
+    # Store known locations
     assign(
-      "locations",
-      rbind(locations, parsed_data),
+      parsed_data$Key,
+      list(X = parsed_data$X, Y = parsed_data$Y),
+      envir = locations
+    )
+    next
+  }
+
+  # X is +X,-X from X
+  pattern <- "(\\w+) is ([+-]\\d+),([+-]\\d+) from (\\w+)"
+  parsed_data <- strcapture(pattern, instruction, data.frame(
+    Key = character(),
+    X = integer(),
+    Y = integer(),
+    Reference = character()
+  ))
+  if (!is.na(parsed_data$Key)) {
+    assign(
+      "instructions",
+      rbind(instructions, data.frame(
+        Type = "offset",
+        Key = parsed_data$Key,
+        X = parsed_data$X,
+        Y = parsed_data$Y,
+        Reference = parsed_data$Reference,
+        Reference2 = ""
+      )),
       envir = .GlobalEnv
     )
-    instructions <- instructions[!(instructions == instruction)]
+  }
+
+  # X is between X and X
+  pattern <- "(\\w+) is between (\\w+) and (\\w+)"
+  parsed_data <- strcapture(pattern, instruction, data.frame(
+    Key = character(),
+    Reference1 = character(),
+    Reference2 = character()
+  ))
+
+  if (!is.na(parsed_data$Key)) {
+    assign(
+      "instructions",
+      rbind(instructions, data.frame(
+        Type = "between",
+        Key = parsed_data$Key,
+        X = 0,
+        Y = 0,
+        Reference = parsed_data$Reference1,
+        Reference2 = parsed_data$Reference2
+      )),
+      envir = .GlobalEnv
+    )
   }
 }
 
@@ -28,51 +79,31 @@ get_location <- function(location) {
   # Check if we already know this value
   value <- get_value(location)
 
-  if (nrow(value) == 1) {
+  if (!is.null(value)) {
     return(value)
   }
 
-  # Loop over our instructions to find the instruction
-  #  that tells us where this location is
-  for (instruction in instructions) {
-    # X is +X,-X from X
-    pattern <- "(\\w+) is ([+-]\\d+),([+-]\\d+) from (\\w+)"
-    parsed_data <- strcapture(pattern, instruction, data.frame(
-      Key = character(),
-      X = integer(),
-      Y = integer(),
-      Reference = character()
-    ))
+  found_instruction <- instructions[
+    instructions$Type == "offset"
+    & instructions$Key == location, , drop = FALSE
+  ]
 
-    if (!is.na(parsed_data$Key)) {
-      arguments <- c(
-        parsed_data$Key
-      )
-      if (location %in% arguments) {
-        result <- handle_offset(location, parsed_data)
-        if (!is.null(result)) {
-          return(result)
-        }
-      }
+  if (nrow(found_instruction) > 0) {
+    result <- handle_offset(location, found_instruction)
+    if (!is.null(result)) {
+      return(result)
     }
+  }
 
-    pattern <- "(\\w+) is between (\\w+) and (\\w+)"
-    parsed_data <- strcapture(pattern, instruction, data.frame(
-      Key = character(),
-      Reference1 = character(),
-      Reference2 = character()
-    ))
+  found_instruction <- instructions[
+    instructions$Type == "between"
+    & instructions$Key == location, , drop = FALSE
+  ]
 
-    if (!is.na(parsed_data$Key)) {
-      arguments <- c(
-        parsed_data$Key
-      )
-      if (location %in% arguments) {
-        result <- handle_between(location, parsed_data)
-        if (!is.null(result)) {
-          return(result)
-        }
-      }
+  if (nrow(found_instruction) > 0) {
+    result <- handle_between(location, found_instruction)
+    if (!is.null(result)) {
+      return(result)
     }
   }
 
@@ -91,17 +122,13 @@ handle_offset <- function(location, parsed_data) {
   new_x <- reference_coordinates$X + parsed_data$X
   new_y <- reference_coordinates$Y + parsed_data$Y
 
-  assign(
-    "locations",
-    rbind(locations, data.frame(Key = location, X = new_x, Y = new_y)),
-    envir = .GlobalEnv
-  )
+  assign(location, list(X = new_x, Y = new_y), envir = locations)
 
   get_value(location)
 }
 
 handle_between <- function(location, parsed_data) {
-  reference_1_coordinates <- get_location(parsed_data$Reference1)
+  reference_1_coordinates <- get_location(parsed_data$Reference)
   if (is.null(reference_1_coordinates)) {
     # Couldn't find a value for this coordinate
     #  there might be another instruction that gives us results
@@ -120,19 +147,18 @@ handle_between <- function(location, parsed_data) {
   y_diff <- reference_2_coordinates$Y - reference_1_coordinates$Y
   mid_y <- (y_diff) / 2 + reference_1_coordinates$Y
 
-  assign(
-    "locations",
-    rbind(locations, data.frame(Key = location, X = mid_x, Y = mid_y)),
-    envir = .GlobalEnv
-  )
+  assign(location, list(X = mid_x, Y = mid_y), envir = locations)
 
   get_value(location)
 }
 
 get_value <- function(key) {
   # Helper function that gets the value from our dictionary given a key
-  # If not found, returns null (numeric(0))
-  head(subset(locations, Key == key), 1)
+  # If not found, returns null
+  if (!exists(key, envir = locations, inherits = FALSE)) {
+    return(NULL)
+  }
+  get(key, envir = locations, inherits = FALSE)
 }
 
 answer <- get_location("SHOVEL")
